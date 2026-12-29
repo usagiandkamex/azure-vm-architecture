@@ -33,10 +33,11 @@ Azure 上のシステム構成を説明する、公開用の参照資料と Bice
 ```bash
 az deployment sub create --subscription <subscription-id> --location japaneast \
   --name <prefix>-deploy --template-file infra/main.bicep \
-  --parameters location=japaneast namePrefix=<prefix> owner=<owner> \
-    expiresAt=<YYYY-MM-DD> imageVersion=<image-version> \
+  --parameters location=japaneast namePrefix=<prefix> \
   --confirm-with-what-if
 ```
+
+Ubuntu 24.04 のイメージは、デプロイ時点の最新版（`latest`）を使います。版を固定する場合は `imageVersion=<image-version>` を追加します。
 
 作成後に、演習用ユーザーのパスワード設定とロールの割り当てを行います。手順は[アクセス構成](docs/access.md#作成後の手動設定)を参照してください。
 
@@ -51,9 +52,6 @@ az deployment sub create --subscription <subscription-id> --location japaneast \
 | 環境変数 | 用途 |
 |---|---|
 | `SYSTEM_ADMIN_PASSWORD` | Linux 管理者のパスワード（12〜72 文字）。履歴やファイルに残さない |
-| `SYSTEM_IMAGE_VERSION` | 配置先で利用可能な Ubuntu イメージの固定バージョン |
-| `SYSTEM_OWNER` | 所有者タグ |
-| `SYSTEM_EXPIRES_AT` | 配置先で承認された ISO 8601 形式の保持期限 |
 
 環境変数やローカル設定、生成されたパラメーター JSON、デプロイ出力、認証情報は公開対象にしないでください。環境変数を使用しても、生成物や Azure のデプロイ履歴に値が記録される可能性があります。`.gitignore` だけでは公開を防止できません。
 
@@ -62,7 +60,7 @@ az deployment sub create --subscription <subscription-id> --location japaneast \
 - Bicep の適用は既存リソースを変更する可能性があります。対象のテナント・サブスクリプション、派生するリソース名、CIDR、SKU、クォータ、Policy を確認し、差分をレビューしてから、別途明示的な承認を得てください。本資料の作成や参照は、Azure の変更・削除を許可するものではありません。
 - カスタムロール名は Microsoft Entra テナント内で一意である必要があります。同じテナントの別サブスクリプションでは別の `namePrefix` を使ってください。
 - 初回起動スクリプト（`customData`）は作成後に変更できません。`participantUsername` などを変えた再デプロイは失敗します。OS ディスクの SKU をテンプレート外で変えた場合も、再デプロイが失敗します。
-- `ExpiresAt` タグは保持期限のメタデータです。自動削除機能はありません。VM を停止しても、ディスク、Bastion、NAT Gateway、パブリック IP などの課金は継続し得ます。
+- 自動削除の仕組みはありません。VM を停止しても、ディスク、Bastion、NAT Gateway、パブリック IP などの課金は継続し得ます。
 - リソースグループを削除してもカスタムロール定義は残ります。割り当てと定義は別に削除してください。
 
 ## 公式資料

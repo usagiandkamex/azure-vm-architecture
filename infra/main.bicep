@@ -20,26 +20,18 @@ param participantUsername string = 'labuser'
 @maxLength(72)
 param adminPassword string
 
-@description('Pinned Ubuntu 24.04 image version verified in the target region.')
-param imageVersion string
+@description('Ubuntu 24.04 image version. "latest" uses the newest image available at deployment.')
+param imageVersion string = 'latest'
 
 @description('Approved address spaces. Groups are not peered, so every group can use the same ones.')
 param vnetCidr string = '10.80.0.0/16'
 param vmSubnetCidr string = '10.80.0.0/24'
 param bastionSubnetCidr string = '10.80.1.0/26'
 
-@description('Operational owner. Stored as a resource tag.')
-param owner string
-
-@description('Approved ISO 8601 retention deadline. This tag does not delete resources.')
-param expiresAt string
-
 var tags = {
   System: 'Azure-Reference-System'
   Environment: 'HandsOn'
   Group: namePrefix
-  Owner: owner
-  ExpiresAt: expiresAt
 }
 
 // Role names include the group prefix so that another group's deployment never rewrites this group's assignable scope.

@@ -29,7 +29,7 @@ OS ディスクは VM の配置時に作成されます。システム割り当�
 | SKU | `Standard_D2as_v5` |
 | OS | Ubuntu 24.04 LTS |
 | イメージ | Publisher `Canonical`、Offer `ubuntu-24_04-lts`、SKU `server` |
-| イメージバージョン | 外部入力で固定 |
+| イメージバージョン | 既定は `latest`（デプロイ時点の最新版） |
 | OS ディスク | 64 GiB、`StandardSSD_LRS`、キャッシュ `ReadWrite` |
 | セキュリティ | Trusted Launch、Secure Boot、vTPM 有効 |
 | 認証 | パスワード認証。root の SSH パスワード認証は無効 |
@@ -80,10 +80,8 @@ Bastion サブネットは `/26` またはそれよりアドレス数の多い�
 | `adminUsername` | Linux 管理者名 | `labadmin` |
 | `participantUsername` | 演習用の一般ユーザー名 | `labuser` |
 | `adminPassword` | 管理者パスワード（`@secure`、12〜72 文字） | なし |
-| `imageVersion` | 利用可能なイメージの固定バージョン | なし |
+| `imageVersion` | Ubuntu 24.04 のイメージバージョン | `latest` |
 | `vnetCidr` / `vmSubnetCidr` / `bastionSubnetCidr` | アドレス範囲 | `10.80.0.0/16` / `10.80.0.0/24` / `10.80.1.0/26` |
-| `owner` | 所有者タグ | なし |
-| `expiresAt` | ISO 8601 形式の保持期限。自動削除ではない | なし |
 
 サブスクリプションとテナントはテンプレート内に固定していません。
 
@@ -91,7 +89,7 @@ Bastion サブネットは `/26` またはそれよりアドレス数の多い�
 
 `resourceGroupName`、`vmId`、`workspaceName`、`cpuAlertId`、`alertReaderRoleName`、`vmInvestigatorRoleName` を返します。出力されるリソース ID は公開資料に格納しないでください。
 
-`System`、`Environment`、`Group`、`Owner`、`ExpiresAt` をリソースのタグとして設定します。
+`System`、`Environment`、`Group` をリソースのタグとして設定します。
 
 ## 公式資料
 
