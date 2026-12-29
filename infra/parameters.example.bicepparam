@@ -11,3 +11,4 @@ param participantUsername = 'labuser'
 
 // No environment-specific account or secret values are stored here.
 param adminPassword = readEnvironmentVariable('SYSTEM_ADMIN_PASSWORD')
+param participantPassword = readEnvironmentVariable('SYSTEM_PARTICIPANT_PASSWORD')

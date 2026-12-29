@@ -17,6 +17,7 @@
 | Log Analytics ワークスペース | 1 |
 | データ収集ルールと関連付け | 各 1 |
 | Azure Monitor Agent 拡張 | 1 |
+| Custom Script Extension（演習用ユーザーの作成） | 1 |
 | メトリックアラート | 1 |
 | カスタムロール定義（サブスクリプションスコープで作成） | 2 |
 
@@ -33,7 +34,7 @@ OS ディスクは VM の配置時に作成されます。システム割り当�
 | OS ディスク | 64 GiB、`StandardSSD_LRS`、キャッシュ `ReadWrite` |
 | セキュリティ | Trusted Launch、Secure Boot、vTPM 有効 |
 | 認証 | パスワード認証。root の SSH パスワード認証は無効 |
-| ユーザー | 管理者（sudo 可）と演習用の一般ユーザー（作成時はパスワードロック） |
+| ユーザー | 管理者（sudo 可）と演習用の一般ユーザー（デプロイ時に作成してパスワードを設定） |
 | マネージド ID | システム割り当て（Azure Monitor Agent が使用） |
 | VM Agent | 有効 |
 | ブート診断 | 有効、専用ストレージアカウントは定義しない |
@@ -80,6 +81,7 @@ Bastion サブネットは `/26` またはそれよりアドレス数の多い�
 | `adminUsername` | Linux 管理者名 | `labadmin` |
 | `participantUsername` | 演習用の一般ユーザー名 | `labuser` |
 | `adminPassword` | 管理者パスワード（`@secure`、12〜72 文字） | なし |
+| `participantPassword` | 演習用ユーザーのパスワード（`@secure`、12〜72 文字）。Custom Script Extension の保護された設定で渡す | なし |
 | `imageVersion` | Ubuntu 24.04 のイメージバージョン | `latest` |
 | `vnetCidr` / `vmSubnetCidr` / `bastionSubnetCidr` | アドレス範囲 | `10.80.0.0/16` / `10.80.0.0/24` / `10.80.1.0/26` |
 

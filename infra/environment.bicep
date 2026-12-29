@@ -11,24 +11,38 @@ param participantUsername string
 @minLength(12)
 @maxLength(72)
 param adminPassword string
+@secure()
+@minLength(12)
+@maxLength(72)
+param participantPassword string
 param imageVersion string
 param tags object
 
-// Runs once at first boot. It cannot be changed on an existing VM.
-var bootstrapTemplate = '''
+// Creates the participant account and sets its password. Safe to run again on redeployment.
+var participantSetupTemplate = '''
 #!/bin/bash
 set -Eeuo pipefail
-if getent passwd __PARTICIPANT__ >/dev/null; then
-  printf '__PARTICIPANT__ already exists; refusing to change the existing account.\n' >&2
+cloud-init status --wait >/dev/null 2>&1 || true
+if [ __PARTICIPANT__ = __ADMIN__ ]; then
+  printf 'The participant user must differ from the administrator.\n' >&2
   exit 1
 fi
-useradd --create-home --user-group --shell /bin/bash __PARTICIPANT__
-passwd --lock __PARTICIPANT__
-cat >> /etc/ssh/sshd_config <<'SSHD_MATCH'
+if getent passwd __PARTICIPANT__ >/dev/null; then
+  if [ "$(id -u __PARTICIPANT__)" -lt 1000 ] || id -nG __PARTICIPANT__ | grep -qwE 'sudo|admin'; then
+    printf '__PARTICIPANT__ is a system or privileged account; refusing to change it.\n' >&2
+    exit 1
+  fi
+else
+  useradd --create-home --user-group --shell /bin/bash __PARTICIPANT__
+fi
+printf '%s:%s\n' __PARTICIPANT__ "$(printf '%s' __PASSWORD_BASE64__ | base64 -d)" | chpasswd
+if ! grep -qx 'Match User root' /etc/ssh/sshd_config; then
+  cat >> /etc/ssh/sshd_config <<'SSHD_MATCH'
 
 Match User root
     PasswordAuthentication no
 SSHD_MATCH
+fi
 # Ubuntu 24.04 starts sshd on demand, so its runtime directory may not exist yet.
 install -d -m 0755 /run/sshd
 /usr/sbin/sshd -t
@@ -37,8 +51,8 @@ test "$(/usr/sbin/sshd -T -C user=__ADMIN__,host=localhost,addr=127.0.0.1 | awk 
 test "$(/usr/sbin/sshd -T -C user=root,host=localhost,addr=127.0.0.1 | awk '$1 == "passwordauthentication" { print $2 }')" = no
 systemctl try-reload-or-restart ssh
 '''
-// A Windows checkout saves this file with CRLF, which Linux cannot execute.
-var bootstrapScript = replace(replace(replace(bootstrapTemplate, '\r', ''), '__PARTICIPANT__', participantUsername), '__ADMIN__', adminUsername)
+// A Windows checkout saves this file with CRLF, which bash cannot execute. The password is inserted base64-encoded.
+var participantSetupScript = replace(replace(replace(replace(participantSetupTemplate, '\r', ''), '__PARTICIPANT__', participantUsername), '__ADMIN__', adminUsername), '__PASSWORD_BASE64__', base64(participantPassword))
 
 resource nsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {
   name: '${prefix}-nsg'
@@ -226,7 +240,6 @@ resource vm 'Microsoft.Compute/virtualMachines@2024-07-01' = {
       computerName: prefix
       adminUsername: adminUsername
       adminPassword: adminPassword
-      customData: base64(bootstrapScript)
       linuxConfiguration: {
         disablePasswordAuthentication: false
         provisionVMAgent: true
@@ -332,6 +345,26 @@ resource dataCollectionRuleAssociation 'Microsoft.Insights/dataCollectionRuleAss
   scope: vm
   properties: {
     dataCollectionRuleId: dataCollectionRule.id
+  }
+  dependsOn: [
+    azureMonitorLinuxAgent
+  ]
+}
+
+// Protected settings are encrypted and only decrypted on the VM.
+resource participantUser 'Microsoft.Compute/virtualMachines/extensions@2024-07-01' = {
+  parent: vm
+  name: 'ParticipantUser'
+  location: location
+  tags: tags
+  properties: {
+    publisher: 'Microsoft.Azure.Extensions'
+    type: 'CustomScript'
+    typeHandlerVersion: '2.1'
+    autoUpgradeMinorVersion: true
+    protectedSettings: {
+      commandToExecute: 'echo ${base64(participantSetupScript)} | base64 -d | bash'
+    }
   }
   dependsOn: [
     azureMonitorLinuxAgent

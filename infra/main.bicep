@@ -11,7 +11,7 @@ param namePrefix string
 @description('Linux administrator user name.')
 param adminUsername string = 'labadmin'
 
-@description('Non-admin Linux user for participants. Created locked; set its password after deployment.')
+@description('Non-admin Linux user for participants. Created during deployment with participantPassword.')
 param participantUsername string = 'labuser'
 
 @description('Linux administrator password. Enter at the Azure CLI secure prompt; never save it.')
@@ -19,6 +19,12 @@ param participantUsername string = 'labuser'
 @minLength(12)
 @maxLength(72)
 param adminPassword string
+
+@description('Participant user password. Enter at the Azure CLI secure prompt; never save it.')
+@secure()
+@minLength(12)
+@maxLength(72)
+param participantPassword string
 
 @description('Ubuntu 24.04 image version. "latest" uses the newest image available at deployment.')
 param imageVersion string = 'latest'
@@ -56,6 +62,7 @@ module environment './environment.bicep' = {
     adminUsername: adminUsername
     participantUsername: participantUsername
     adminPassword: adminPassword
+    participantPassword: participantPassword
     imageVersion: imageVersion
     tags: tags
   }
