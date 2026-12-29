@@ -3,103 +3,68 @@ targetScope = 'subscription'
 @description('Deployment region approved for the target environment.')
 param location string
 
-@description('Distinct dedicated resource group names.')
-@minLength(1)
-param primaryResourceGroupName string
-@minLength(1)
-param secondaryResourceGroupName string
+@description('Unique per group, for example lab-g01. Used for the resource group and resource names.')
+@minLength(3)
+@maxLength(16)
+param namePrefix string
 
-@description('Resource name prefixes; review all generated names before deployment.')
-@minLength(1)
-@maxLength(30)
-param primaryPrefix string
-@minLength(1)
-@maxLength(30)
-param secondaryPrefix string
+@description('Linux administrator user name.')
+param adminUsername string = 'labadmin'
 
-@description('Approved non-overlapping address spaces and subnets.')
-param primaryVnetCidr string
-param primaryVmSubnetCidr string
-param bastionSubnetCidr string
-param secondaryVnetCidr string
-param secondaryVmSubnetCidr string
+@description('Non-admin Linux user for participants. Created during deployment with participantPassword.')
+param participantUsername string = 'labuser'
 
-@description('Linux bootstrap administrator name supplied by the target environment.')
-param adminUsername string
+@description('Linux administrator password. Enter at the Azure CLI secure prompt; never save it.')
+@secure()
+@minLength(12)
+@maxLength(72)
+param adminPassword string
 
-@description('SSH public key only. Never supply a private key.')
-@minLength(1)
-param adminSshPublicKey string
+@description('Participant user password. Enter at the Azure CLI secure prompt; never save it.')
+@secure()
+@minLength(12)
+@maxLength(72)
+param participantPassword string
 
-@minLength(1)
-@maxLength(64)
-param primaryComputerName string
-@minLength(1)
-@maxLength(64)
-param secondaryComputerName string
+@description('Ubuntu 24.04 image version. "latest" uses the newest image available at deployment.')
+param imageVersion string = 'latest'
 
-@description('Pinned Ubuntu 24.04 image version verified in the target region.')
-param imageVersion string
-
-@description('Approved ISO 8601 retention deadline. This tag does not delete resources.')
-param expiresAt string
+@description('Approved address spaces. Groups are not peered, so every group can use the same ones.')
+param vnetCidr string = '10.80.0.0/16'
+param vmSubnetCidr string = '10.80.0.0/24'
+param bastionSubnetCidr string = '10.80.1.0/26'
 
 var tags = {
   System: 'Azure-Reference-System'
-  Environment: 'Reference'
-  ExpiresAt: expiresAt
+  Environment: 'HandsOn'
+  Group: namePrefix
 }
 
-resource primaryRg 'Microsoft.Resources/resourceGroups@2024-03-01' = {
-  name: primaryResourceGroupName
+resource rg 'Microsoft.Resources/resourceGroups@2024-03-01' = {
+  name: '${namePrefix}-rg'
   location: location
   tags: tags
 }
 
-resource secondaryRg 'Microsoft.Resources/resourceGroups@2024-03-01' = {
-  name: secondaryResourceGroupName
-  location: location
-  tags: tags
-}
-
-module primary './environment.bicep' = {
-  name: '${primaryPrefix}-environment'
-  scope: primaryRg
+module environment './environment.bicep' = {
+  name: '${namePrefix}-environment'
+  scope: rg
   params: {
     location: location
-    prefix: primaryPrefix
-    vnetCidr: primaryVnetCidr
-    vmSubnetCidr: primaryVmSubnetCidr
+    prefix: namePrefix
+    vnetCidr: vnetCidr
+    vmSubnetCidr: vmSubnetCidr
     bastionSubnetCidr: bastionSubnetCidr
-    isPrimary: true
     adminUsername: adminUsername
-    adminSshPublicKey: adminSshPublicKey
-    computerName: primaryComputerName
+    participantUsername: participantUsername
+    adminPassword: adminPassword
+    participantPassword: participantPassword
     imageVersion: imageVersion
     tags: tags
   }
 }
 
-module secondary './environment.bicep' = {
-  name: '${secondaryPrefix}-environment'
-  scope: secondaryRg
-  params: {
-    location: location
-    prefix: secondaryPrefix
-    vnetCidr: secondaryVnetCidr
-    vmSubnetCidr: secondaryVmSubnetCidr
-    bastionSubnetCidr: ''
-    isPrimary: false
-    adminUsername: adminUsername
-    adminSshPublicKey: adminSshPublicKey
-    computerName: secondaryComputerName
-    imageVersion: imageVersion
-    tags: tags
-  }
-}
-
-output primaryResourceGroupId string = primaryRg.id
-output primaryVmId string = primary.outputs.vmId
-output primaryCpuAlertId string = primary.outputs.cpuAlertId
-output secondaryResourceGroupId string = secondaryRg.id
-output secondaryVmId string = secondary.outputs.vmId
+output resourceGroupName string = rg.name
+output vmId string = environment.outputs.vmId
+output workspaceName string = environment.outputs.workspaceName
+output cpuAlertId string = environment.outputs.cpuAlertId
