@@ -5,20 +5,44 @@ param prefix string
 param vnetCidr string
 param vmSubnetCidr string
 param bastionSubnetCidr string
-param isPrimary bool
 param adminUsername string
-@minLength(1)
-param adminSshPublicKey string
-param computerName string
+param participantUsername string
+@secure()
+@minLength(12)
+@maxLength(72)
+param adminPassword string
 param imageVersion string
 param tags object
+
+// Runs once at first boot. It cannot be changed on an existing VM.
+var bootstrapTemplate = '''
+#!/bin/bash
+set -Eeuo pipefail
+if getent passwd __PARTICIPANT__ >/dev/null; then
+  printf '__PARTICIPANT__ already exists; refusing to change the existing account.\n' >&2
+  exit 1
+fi
+useradd --create-home --user-group --shell /bin/bash __PARTICIPANT__
+passwd --lock __PARTICIPANT__
+cat >> /etc/ssh/sshd_config <<'SSHD_MATCH'
+
+Match User root
+    PasswordAuthentication no
+SSHD_MATCH
+/usr/sbin/sshd -t
+test "$(/usr/sbin/sshd -T -C user=__PARTICIPANT__,host=localhost,addr=127.0.0.1 | awk '$1 == "passwordauthentication" { print $2 }')" = yes
+test "$(/usr/sbin/sshd -T -C user=__ADMIN__,host=localhost,addr=127.0.0.1 | awk '$1 == "passwordauthentication" { print $2 }')" = yes
+test "$(/usr/sbin/sshd -T -C user=root,host=localhost,addr=127.0.0.1 | awk '$1 == "passwordauthentication" { print $2 }')" = no
+systemctl reload ssh
+'''
+var bootstrapScript = replace(replace(bootstrapTemplate, '__PARTICIPANT__', participantUsername), '__ADMIN__', adminUsername)
 
 resource nsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {
   name: '${prefix}-nsg'
   location: location
   tags: tags
   properties: {
-    securityRules: concat(isPrimary ? [
+    securityRules: [
       {
         name: 'Allow-Ssh-From-Bastion'
         properties: {
@@ -32,7 +56,6 @@ resource nsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {
           destinationPortRange: '22'
         }
       }
-    ] : [], [
       {
         name: 'Deny-Other-Inbound'
         properties: {
@@ -46,42 +69,7 @@ resource nsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {
           destinationPortRange: '*'
         }
       }
-    ])
-  }
-}
-
-resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' = {
-  name: '${prefix}-vnet'
-  location: location
-  tags: tags
-  properties: {
-    addressSpace: {
-      addressPrefixes: [
-        vnetCidr
-      ]
-    }
-    subnets: concat([
-      {
-        name: 'snet-vm'
-        properties: {
-          addressPrefix: vmSubnetCidr
-          defaultOutboundAccess: false
-          networkSecurityGroup: {
-            id: nsg.id
-          }
-          natGateway: {
-            id: natGateway.id
-          }
-        }
-      }
-    ], isPrimary ? [
-      {
-        name: 'AzureBastionSubnet'
-        properties: {
-          addressPrefix: bastionSubnetCidr
-        }
-      }
-    ] : [])
+    ]
   }
 }
 
@@ -113,7 +101,41 @@ resource natGateway 'Microsoft.Network/natGateways@2024-05-01' = {
   }
 }
 
-resource bastionPublicIp 'Microsoft.Network/publicIPAddresses@2024-05-01' = if (isPrimary) {
+resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' = {
+  name: '${prefix}-vnet'
+  location: location
+  tags: tags
+  properties: {
+    addressSpace: {
+      addressPrefixes: [
+        vnetCidr
+      ]
+    }
+    subnets: [
+      {
+        name: 'snet-vm'
+        properties: {
+          addressPrefix: vmSubnetCidr
+          defaultOutboundAccess: false
+          networkSecurityGroup: {
+            id: nsg.id
+          }
+          natGateway: {
+            id: natGateway.id
+          }
+        }
+      }
+      {
+        name: 'AzureBastionSubnet'
+        properties: {
+          addressPrefix: bastionSubnetCidr
+        }
+      }
+    ]
+  }
+}
+
+resource bastionPublicIp 'Microsoft.Network/publicIPAddresses@2024-05-01' = {
   name: '${prefix}-bastion-pip'
   location: location
   tags: tags
@@ -125,7 +147,7 @@ resource bastionPublicIp 'Microsoft.Network/publicIPAddresses@2024-05-01' = if (
   }
 }
 
-resource bastion 'Microsoft.Network/bastionHosts@2024-05-01' = if (isPrimary) {
+resource bastion 'Microsoft.Network/bastionHosts@2024-05-01' = {
   name: '${prefix}-bastion'
   location: location
   tags: tags
@@ -173,7 +195,7 @@ resource vm 'Microsoft.Compute/virtualMachines@2024-07-01' = {
   location: location
   tags: tags
   identity: {
-    type: isPrimary ? 'SystemAssigned' : 'None'
+    type: 'SystemAssigned'
   }
   properties: {
     hardwareProfile: {
@@ -198,19 +220,13 @@ resource vm 'Microsoft.Compute/virtualMachines@2024-07-01' = {
       }
     }
     osProfile: {
-      computerName: computerName
+      computerName: prefix
       adminUsername: adminUsername
+      adminPassword: adminPassword
+      customData: base64(bootstrapScript)
       linuxConfiguration: {
-        disablePasswordAuthentication: true
+        disablePasswordAuthentication: false
         provisionVMAgent: true
-        ssh: {
-          publicKeys: [
-            {
-              path: '/home/${adminUsername}/.ssh/authorized_keys'
-              keyData: adminSshPublicKey
-            }
-          ]
-        }
       }
     }
     securityProfile: {
@@ -239,19 +255,87 @@ resource vm 'Microsoft.Compute/virtualMachines@2024-07-01' = {
   }
 }
 
-resource entraLogin 'Microsoft.Compute/virtualMachines/extensions@2024-07-01' = if (isPrimary) {
-  parent: vm
-  name: 'AADSSHLoginForLinux'
+resource workspace 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
+  name: '${prefix}-law'
   location: location
+  tags: tags
   properties: {
-    publisher: 'Microsoft.Azure.ActiveDirectory'
-    type: 'AADSSHLoginForLinux'
-    typeHandlerVersion: '1.0'
-    autoUpgradeMinorVersion: true
+    retentionInDays: 30
+    sku: {
+      name: 'PerGB2018'
+    }
   }
 }
 
-resource cpuAlert 'Microsoft.Insights/metricAlerts@2018-03-01' = if (isPrimary) {
+resource dataCollectionRule 'Microsoft.Insights/dataCollectionRules@2022-06-01' = {
+  name: '${prefix}-syslog-dcr'
+  location: location
+  tags: tags
+  properties: {
+    dataSources: {
+      syslog: [
+        {
+          name: 'labSyslog'
+          streams: [
+            'Microsoft-Syslog'
+          ]
+          facilityNames: [
+            'local0'
+          ]
+          logLevels: [
+            'Notice'
+          ]
+        }
+      ]
+    }
+    destinations: {
+      logAnalytics: [
+        {
+          name: 'labWorkspace'
+          workspaceResourceId: workspace.id
+        }
+      ]
+    }
+    dataFlows: [
+      {
+        streams: [
+          'Microsoft-Syslog'
+        ]
+        destinations: [
+          'labWorkspace'
+        ]
+      }
+    ]
+  }
+}
+
+resource azureMonitorLinuxAgent 'Microsoft.Compute/virtualMachines/extensions@2024-07-01' = {
+  parent: vm
+  name: 'AzureMonitorLinuxAgent'
+  location: location
+  tags: tags
+  properties: {
+    publisher: 'Microsoft.Azure.Monitor'
+    type: 'AzureMonitorLinuxAgent'
+    typeHandlerVersion: '1.34'
+    autoUpgradeMinorVersion: true
+    enableAutomaticUpgrade: true
+    settings: {}
+  }
+}
+
+resource dataCollectionRuleAssociation 'Microsoft.Insights/dataCollectionRuleAssociations@2022-06-01' = {
+  name: '${prefix}-syslog-dcr-association'
+  scope: vm
+  properties: {
+    dataCollectionRuleId: dataCollectionRule.id
+  }
+  dependsOn: [
+    azureMonitorLinuxAgent
+  ]
+}
+
+resource cpuAlert 'Microsoft.Insights/metricAlerts@2018-03-01' = {
   name: '${prefix}-cpu-high'
   location: 'global'
   tags: tags
@@ -285,4 +369,5 @@ resource cpuAlert 'Microsoft.Insights/metricAlerts@2018-03-01' = if (isPrimary) 
 }
 
 output vmId string = vm.id
-output cpuAlertId string = isPrimary ? cpuAlert.id : ''
+output workspaceName string = workspace.name
+output cpuAlertId string = cpuAlert.id

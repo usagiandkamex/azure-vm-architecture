@@ -1,23 +1,26 @@
 # リソース仕様
 
-## 定義するリソース
+## 定義するリソース（1 グループ分）
 
-| 種別 | Primary | Secondary | 合計 |
-|---|---:|---:|---:|
-| リソースグループ | 1 | 1 | 2 |
-| Linux VM | 1 | 1 | 2 |
-| OS 管理ディスク | 1 | 1 | 2 |
-| NIC | 1 | 1 | 2 |
-| VNet | 1 | 1 | 2 |
-| サブネット | 2 | 1 | 3 |
-| NSG | 1 | 1 | 2 |
-| NAT Gateway | 1 | 1 | 2 |
-| Standard 静的パブリック IP | 2 | 1 | 3 |
-| Azure Bastion | 1 | 0 | 1 |
-| Microsoft Entra サインイン拡張 | 1 | 0 | 1 |
-| メトリックアラート | 1 | 0 | 1 |
+| 種別 | 数 |
+|---|---:|
+| リソースグループ | 1 |
+| Linux VM | 1 |
+| OS 管理ディスク | 1 |
+| NIC | 1 |
+| VNet | 1 |
+| サブネット | 2 |
+| NSG | 1 |
+| NAT Gateway | 1 |
+| Standard 静的パブリック IP | 2 |
+| Azure Bastion | 1 |
+| Log Analytics ワークスペース | 1 |
+| データ収集ルールと関連付け | 各 1 |
+| Azure Monitor Agent 拡張 | 1 |
+| メトリックアラート | 1 |
+| カスタムロール定義（サブスクリプションスコープで作成） | 2 |
 
-OS ディスクは VM の配置時に作成されます。Primary のシステム割り当てマネージド ID は VM に付随します。リソースグループ内にはモジュールのデプロイ記録も作成されます。
+OS ディスクは VM の配置時に作成されます。システム割り当てマネージド ID は VM に付随します。
 
 ## VM
 
@@ -29,7 +32,9 @@ OS ディスクは VM の配置時に作成されます。Primary のシステ�
 | イメージバージョン | 外部入力で固定 |
 | OS ディスク | 64 GiB、`StandardSSD_LRS`、キャッシュ `ReadWrite` |
 | セキュリティ | Trusted Launch、Secure Boot、vTPM 有効 |
-| 初期認証 | SSH 公開鍵、SSH パスワード認証無効 |
+| 認証 | パスワード認証。root の SSH パスワード認証は無効 |
+| ユーザー | 管理者（sudo 可）と演習用の一般ユーザー（作成時はパスワードロック） |
+| マネージド ID | システム割り当て（Azure Monitor Agent が使用） |
 | VM Agent | 有効 |
 | ブート診断 | 有効、専用ストレージアカウントは定義しない |
 | Private IP | 動的割り当て |
@@ -40,22 +45,18 @@ OS ディスクは VM の配置時に作成されます。Primary のシステ�
 
 ## ネットワークと命名
 
-`primaryPrefix` と `secondaryPrefix` から、それぞれ `-vnet`、`-nsg`、`-nic`、`-vm`、`-osdisk`、`-nat`、`-nat-pip` を生成します。Primary のみ `-bastion`、`-bastion-pip`、`-cpu-high` を追加します。
-
-VM サブネット名は `snet-vm`、Bastion サブネット名は `AzureBastionSubnet` です。Bastion は Basic、NAT Gateway は Standard です。パブリック IP は Standard / Static です。
+`namePrefix` から、`-rg`、`-vnet`、`-nsg`、`-nic`、`-vm`、`-osdisk`、`-nat`、`-nat-pip`、`-bastion`、`-bastion-pip`、`-law`、`-syslog-dcr`、`-cpu-high` を生成します。コンピューター名は `namePrefix` です。
 
 | NSG ルール | 優先度 | 対象 | 動作 |
 |---|---:|---|---|
-| `Allow-Ssh-From-Bastion` | 100 | Primary の Bastion サブネットから TCP 22 | Allow |
-| `Deny-Other-Inbound` | 200 | 両 VM サブネットへのその他の受信 | Deny |
+| `Allow-Ssh-From-Bastion` | 100 | Bastion サブネットから TCP 22 | Allow |
+| `Deny-Other-Inbound` | 200 | VM サブネットへのその他の受信 | Deny |
 
-Bastion サブネットは `/26` またはそれよりアドレス数の多い範囲が必要です。各サブネットが親 VNet に含まれ、サブネット同士・VNet 同士・既存環境と重複しないことを確認してください。テンプレートは CIDR の包含・重複を検査しません。
+Bastion サブネットは `/26` またはそれよりアドレス数の多い範囲が必要です。テンプレートは CIDR の包含・重複を検査しません。
 
 テンプレートには VNet ピアリング、VPN、ルートテーブル、独自 DNS サーバー、アウトバウンドの宛先制限を定義していません。
 
 ## 監視
-
-Primary VM のホストメトリックを対象とするメトリックアラートを定義します。
 
 | 項目 | 設定 |
 |---|---|
@@ -63,39 +64,38 @@ Primary VM のホストメトリックを対象とするメトリックアラー
 | 条件 | 5 分間の平均が 70% より大きい |
 | 評価頻度 | 1 分 |
 | Severity | 3 |
-| 有効状態 | 有効 |
 | 自動解決 | `autoMitigate: true` |
 | 通知先 | なし、`actions: []` |
+| Log Analytics | `PerGB2018`、保持 30 日 |
+| 収集するログ | Syslog facility `local0`、レベル `Notice` |
 
-Log Analytics、Azure Monitor Agent、診断設定、Action Group は定義していません。ホストメトリックのアラート設定は、ゲスト内のログ収集設定とは別です。
+診断設定と Action Group は定義していません。
 
 ## パラメーター
 
-| 入力 | 意味 |
-|---|---|
-| `location` | 配置リージョン |
-| `primaryResourceGroupName` / `secondaryResourceGroupName` | 異なる専用リソースグループ名 |
-| `primaryPrefix` / `secondaryPrefix` | 派生するリソースの名前 |
-| `primaryVnetCidr` / `secondaryVnetCidr` | 専用 VNet のアドレス空間 |
-| `primaryVmSubnetCidr` / `secondaryVmSubnetCidr` | VM サブネットのアドレス範囲 |
-| `bastionSubnetCidr` | Primary の Bastion サブネットのアドレス範囲 |
-| `adminUsername` | 配置先で指定する Linux 初期管理者名 |
-| `adminSshPublicKey` | SSH 公開鍵のみ |
-| `primaryComputerName` / `secondaryComputerName` | OS 内のコンピューター名 |
-| `imageVersion` | 利用可能なイメージの固定バージョン |
-| `expiresAt` | ISO 8601 形式の保持期限。自動削除ではない |
+| 入力 | 意味 | 既定値 |
+|---|---|---|
+| `location` | 配置リージョン | なし |
+| `namePrefix` | グループごとに一意な接頭辞（3〜16 文字） | なし |
+| `adminUsername` | Linux 管理者名 | `labadmin` |
+| `participantUsername` | 演習用の一般ユーザー名 | `labuser` |
+| `adminPassword` | 管理者パスワード（`@secure`、12〜72 文字） | なし |
+| `imageVersion` | 利用可能なイメージの固定バージョン | なし |
+| `vnetCidr` / `vmSubnetCidr` / `bastionSubnetCidr` | アドレス範囲 | `10.80.0.0/16` / `10.80.0.0/24` / `10.80.1.0/26` |
+| `owner` | 所有者タグ | なし |
+| `expiresAt` | ISO 8601 形式の保持期限。自動削除ではない | なし |
 
-サブスクリプションとテナントはテンプレート内に固定していません。デプロイを行う場合は、実行環境で接続先を明示的に確認する必要があります。
+サブスクリプションとテナントはテンプレート内に固定していません。
 
 ## 出力
 
-`main.bicep` は `primaryResourceGroupId`、`primaryVmId`、`primaryCpuAlertId`、`secondaryResourceGroupId`、`secondaryVmId` を返します。これらは配置先で生成される実際の ARM リソース ID であり、公開資料に実行結果を格納しないでください。
+`resourceGroupName`、`vmId`、`workspaceName`、`cpuAlertId`、`alertReaderRoleName`、`vmInvestigatorRoleName` を返します。出力されるリソース ID は公開資料に格納しないでください。
 
-`System: Azure-Reference-System`、`Environment: Reference`、`ExpiresAt` をリソースのタグとして設定します。VM の停止や保持期限の到来で、その他のリソースが自動的に削除されることはありません。
+`System`、`Environment`、`Group`、`Owner`、`ExpiresAt` をリソースのタグとして設定します。
 
 ## 公式資料
 
 - [Trusted Launch](https://learn.microsoft.com/azure/virtual-machines/trusted-launch)
 - [NSG の概要と既定ルール](https://learn.microsoft.com/azure/virtual-network/network-security-groups-overview)
 - [メトリックアラート](https://learn.microsoft.com/azure/azure-monitor/alerts/alerts-metric-overview)
-- [Bicep の出力](https://learn.microsoft.com/azure/azure-resource-manager/bicep/outputs)
+- [データ収集ルール](https://learn.microsoft.com/azure/azure-monitor/essentials/data-collection-rule-overview)

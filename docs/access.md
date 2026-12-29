@@ -1,52 +1,54 @@
 # アクセス構成
 
-この資料は必要な操作と権限境界を説明します。実際のユーザー、グループ、ロール定義 ID、割り当ては格納していません。`infra/` はロール定義・割り当てやアカウントを作成しません。
+この資料は必要な操作と権限境界を説明します。実際のユーザー、グループ、割り当ては格納していません。`infra/` は参照用のカスタムロール定義を作成しますが、**ロールの割り当てとアカウント（Microsoft Entra）は作成しません**。
 
-## Azure の参照と管理
+## カスタムロール
 
-権限を付与する場合は、必要な操作と対象リソースを明確にし、最小のスコープに限定してください。
+| ロール | 操作 | 割り当て可能なスコープ |
+|---|---|---|
+| `HandsOn-AlertReader-<prefix>` | `Microsoft.AlertsManagement/alerts/read`、`Microsoft.Insights/metricAlerts/read` | そのグループのリソースグループ |
+| `HandsOn-VM-Investigator-<prefix>` | VM とインスタンス状態の参照、メトリック参照、Log Analytics ワークスペースの参照・クエリ、テーブルデータの参照（DataAction） | そのグループのリソースグループ |
 
-| 用途 | Azure RBAC の操作 |
+どちらも参照のみで、VM の開始・停止、設定変更、Run Command は含みません。
+
+## 作成後の手動設定
+
+1. Bastion で管理者として VM に接続し、演習用ユーザーのパスワードを設定します（例: `sudo passwd labuser`）。グループごとに別の値にし、安全な経路で伝えます。
+2. 参加者（または Microsoft Entra のセキュリティグループ）に、次を割り当てます。
+
+| スコープ | ロール |
 |---|---|
-| アラートインスタンスの参照 | `Microsoft.AlertsManagement/alerts/read` |
-| メトリックアラートルールの参照 | `Microsoft.Insights/metricAlerts/read` |
-| VM の構成の参照 | `Microsoft.Compute/virtualMachines/read` |
-| VM のインスタンス状態の参照 | `Microsoft.Compute/virtualMachines/instanceView/read` |
-| メトリックの参照 | `Microsoft.Insights/Metrics/Read` |
-| Action Run Command | `Microsoft.Compute/virtualMachines/runCommand/action` |
+| リソースグループ | `HandsOn-AlertReader-<prefix>` |
+| リソースグループ | `HandsOn-VM-Investigator-<prefix>` |
+| VM、NIC、Bastion | 閲覧者（Reader） |
 
-これらは操作の例示であり、各用途の利用に必要な UI・CLI の追加参照権限まで保証する一覧ではありません。特定の主体への割り当てを推奨したり、現在の権限を示したりするものではありません。
+Bastion 経由の接続には、VM・NIC・Bastion の参照権限が必要です。
 
-Action Run Command は、Linux VM 内で強い権限の任意コマンドを実行できる管理操作です。参照専用の権限とは分離して扱ってください。この操作を許可する RBAC は、実行するコマンドの内容を制限しません。
-
-リソースグループスコープの権限は、そのグループ内の現在および将来の対象リソースに作用します。Primary と Secondary が別グループでも、サブスクリプション等の上位スコープから継承した権限で両方にアクセスできる場合があります。VNet の非接続や NSG の受信拒否は、Azure RBAC の代替ではありません。
-
-## Primary VM への SSH
+## VM への SSH
 
 | 項目 | 構成・要件 |
 |---|---|
 | 接続経路 | Azure ポータルのブラウザーから Basic Bastion を経由 |
 | ネットワーク | Bastion サブネットから VM の TCP 22 を許可 |
-| VM 側 | システム割り当てマネージド ID と `AADSSHLoginForLinux` 拡張 |
-| OS サインイン | 必要に応じて `Virtual Machine User Login` または `Virtual Machine Administrator Login` |
-| リソースの参照 | VM、NIC、Bastion 等に必要な Reader 権限 |
-| 追加条件 | 認証先への通信、拡張の正常性、条件付きアクセスなど |
+| 認証 | Linux ローカルユーザーのパスワード |
+| 管理者 | `adminUsername`。sudo 可。主催者が使用 |
+| 演習用ユーザー | `participantUsername`。sudo 不可。パスワードはグループ内で共有 |
 
-ブラウザー接続とネイティブクライアント接続は異なります。本構成の Basic SKU はブラウザー接続用です。ネイティブクライアントで Microsoft Entra 認証を使う構成には Standard 以上などの追加要件があります。
+共有ユーザーでは、VM 内の操作を個人単位で識別できません。Azure の管理権限と OS 内のサインイン権限は別です。
 
-Microsoft Entra サインイン拡張だけではログインできません。必要な権限、サポートされる主体、通信と配置先の条件を確認してください。Azure の管理権限と OS 内のサインイン権限も別です。
+## 権限の境界
 
-Linux VM の初期作成には公開鍵を指定します。秘密鍵やパスワードはこのリポジトリに格納せず、鍵の生成・保持・破棄方針は配置先で決めてください。
+リソースグループスコープの権限は、そのグループ内の現在および将来の対象リソースに作用します。サブスクリプション等の上位スコープから継承した権限があると、他のグループも参照できます。VNet の非接続や NSG の受信拒否は、Azure RBAC の代替ではありません。
 
 ## 公開する情報の境界
 
-このリポジトリには汎用のリソース定義と架空の設定例だけを含めます。実際の識別子、個人・組織情報、公開鍵を含む実環境の設定、認証キャッシュ、デプロイ出力は公開しないでください。
+このリポジトリには汎用のリソース定義と架空の設定例だけを含めます。実際の識別子、個人・組織情報、パスワード、実環境の設定、認証キャッシュ、デプロイ出力は公開しないでください。
 
 `.gitignore` に追加したファイルでも、すでに Git で追跡しているものや強制追加したものは公開され得ます。履歴、差分、添付ファイル、生成物を含めて公開対象を確認する必要があります。
 
 ## 公式資料
 
 - [Azure RBAC のスコープ](https://learn.microsoft.com/azure/role-based-access-control/scope-overview)
-- [Bastion の Microsoft Entra 認証](https://learn.microsoft.com/azure/bastion/bastion-entra-id-authentication)
-- [Linux VM の Microsoft Entra サインイン](https://learn.microsoft.com/entra/identity/devices/howto-vm-sign-in-azure-ad-linux)
-- [Linux の Action Run Command](https://learn.microsoft.com/azure/virtual-machines/linux/run-command)
+- [Azure カスタムロール](https://learn.microsoft.com/azure/role-based-access-control/custom-roles)
+- [Azure Bastion を使用した Linux VM への SSH 接続](https://learn.microsoft.com/azure/bastion/bastion-connect-vm-ssh-linux)
+- [Log Analytics へのアクセス管理](https://learn.microsoft.com/azure/azure-monitor/logs/manage-access)
