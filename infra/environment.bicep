@@ -29,13 +29,16 @@ cat >> /etc/ssh/sshd_config <<'SSHD_MATCH'
 Match User root
     PasswordAuthentication no
 SSHD_MATCH
+# Ubuntu 24.04 starts sshd on demand, so its runtime directory may not exist yet.
+install -d -m 0755 /run/sshd
 /usr/sbin/sshd -t
 test "$(/usr/sbin/sshd -T -C user=__PARTICIPANT__,host=localhost,addr=127.0.0.1 | awk '$1 == "passwordauthentication" { print $2 }')" = yes
 test "$(/usr/sbin/sshd -T -C user=__ADMIN__,host=localhost,addr=127.0.0.1 | awk '$1 == "passwordauthentication" { print $2 }')" = yes
 test "$(/usr/sbin/sshd -T -C user=root,host=localhost,addr=127.0.0.1 | awk '$1 == "passwordauthentication" { print $2 }')" = no
-systemctl reload ssh
+systemctl try-reload-or-restart ssh
 '''
-var bootstrapScript = replace(replace(bootstrapTemplate, '__PARTICIPANT__', participantUsername), '__ADMIN__', adminUsername)
+// A Windows checkout saves this file with CRLF, which Linux cannot execute.
+var bootstrapScript = replace(replace(replace(bootstrapTemplate, '\r', ''), '__PARTICIPANT__', participantUsername), '__ADMIN__', adminUsername)
 
 resource nsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {
   name: '${prefix}-nsg'
