@@ -19,7 +19,6 @@
 | Azure Monitor Agent 拡張 | 1 |
 | Custom Script Extension（演習用ユーザーの作成） | 1 |
 | メトリックアラート | 1 |
-| カスタムロール定義（サブスクリプションスコープで作成） | 2 |
 
 OS ディスクは VM の配置時に作成されます。システム割り当てマネージド ID は VM に付随します。
 
@@ -89,7 +88,7 @@ Bastion サブネットは `/26` またはそれよりアドレス数の多い�
 
 ## 出力
 
-`resourceGroupName`、`vmId`、`workspaceName`、`cpuAlertId`、`alertReaderRoleName`、`vmInvestigatorRoleName` を返します。出力されるリソース ID は公開資料に格納しないでください。
+`resourceGroupName`、`vmId`、`workspaceName`、`cpuAlertId` を返します。出力されるリソース ID は公開資料に格納しないでください。
 
 `System`、`Environment`、`Group` をリソースのタグとして設定します。
 

@@ -3,7 +3,7 @@ targetScope = 'subscription'
 @description('Deployment region approved for the target environment.')
 param location string
 
-@description('Unique per group, for example lab-g01. Used for the resource group, resource names and custom role names.')
+@description('Unique per group, for example lab-g01. Used for the resource group and resource names.')
 @minLength(3)
 @maxLength(16)
 param namePrefix string
@@ -40,10 +40,6 @@ var tags = {
   Group: namePrefix
 }
 
-// Role names include the group prefix so that another group's deployment never rewrites this group's assignable scope.
-var alertReaderRoleName = 'HandsOn-AlertReader-${namePrefix}'
-var vmInvestigatorRoleName = 'HandsOn-VM-Investigator-${namePrefix}'
-
 resource rg 'Microsoft.Resources/resourceGroups@2024-03-01' = {
   name: '${namePrefix}-rg'
   location: location
@@ -68,60 +64,7 @@ module environment './environment.bicep' = {
   }
 }
 
-resource alertReaderRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = {
-  name: guid(subscription().id, alertReaderRoleName)
-  properties: {
-    roleName: alertReaderRoleName
-    description: 'Read alert instances and metric alert rules in one hands-on resource group.'
-    type: 'CustomRole'
-    permissions: [
-      {
-        actions: [
-          'Microsoft.AlertsManagement/alerts/read'
-          'Microsoft.Insights/metricAlerts/read'
-        ]
-        notActions: []
-        dataActions: []
-        notDataActions: []
-      }
-    ]
-    assignableScopes: [
-      rg.id
-    ]
-  }
-}
-
-resource vmInvestigatorRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = {
-  name: guid(subscription().id, vmInvestigatorRoleName)
-  properties: {
-    roleName: vmInvestigatorRoleName
-    description: 'Read the hands-on VM, its metrics, and the data in its Log Analytics workspace.'
-    type: 'CustomRole'
-    permissions: [
-      {
-        actions: [
-          'Microsoft.Compute/virtualMachines/read'
-          'Microsoft.Compute/virtualMachines/instanceView/read'
-          'Microsoft.Insights/Metrics/Read'
-          'Microsoft.OperationalInsights/workspaces/read'
-          'Microsoft.OperationalInsights/workspaces/query/read'
-        ]
-        notActions: []
-        dataActions: [
-          'Microsoft.OperationalInsights/workspaces/tables/data/read'
-        ]
-        notDataActions: []
-      }
-    ]
-    assignableScopes: [
-      rg.id
-    ]
-  }
-}
-
 output resourceGroupName string = rg.name
 output vmId string = environment.outputs.vmId
 output workspaceName string = environment.outputs.workspaceName
 output cpuAlertId string = environment.outputs.cpuAlertId
-output alertReaderRoleName string = alertReaderRole.properties.roleName
-output vmInvestigatorRoleName string = vmInvestigatorRole.properties.roleName

@@ -1,15 +1,10 @@
 # アクセス構成
 
-この資料は必要な操作と権限境界を説明します。実際のユーザー、グループ、割り当ては格納していません。`infra/` は参照用のカスタムロール定義を作成しますが、**ロールの割り当てとアカウント（Microsoft Entra）は作成しません**。
+この資料は必要な操作と権限境界を説明します。実際のユーザー、グループ、割り当ては格納していません。`infra/` は**ロールの定義・割り当てとアカウント（Microsoft Entra）を作成しません**。
 
-## カスタムロール
+## 参加者の権限
 
-| ロール | 操作 | 割り当て可能なスコープ |
-|---|---|---|
-| `HandsOn-AlertReader-<prefix>` | `Microsoft.AlertsManagement/alerts/read`、`Microsoft.Insights/metricAlerts/read` | そのグループのリソースグループ |
-| `HandsOn-VM-Investigator-<prefix>` | VM とインスタンス状態の参照、メトリック参照、Log Analytics ワークスペースの参照・クエリ、テーブルデータの参照（DataAction） | そのグループのリソースグループ |
-
-どちらも参照のみで、VM の開始・停止、設定変更、Run Command は含みません。
+組み込みロールの**閲覧者（Reader）**を、グループのリソースグループに割り当てます。VM・ネットワーク・Bastion・アラート・メトリック・Log Analytics のログを参照できます。VM の開始・停止、設定変更、Run Command はできません。
 
 ## 作成後の手動設定
 
@@ -19,11 +14,9 @@
 
 | スコープ | ロール |
 |---|---|
-| リソースグループ | `HandsOn-AlertReader-<prefix>` |
-| リソースグループ | `HandsOn-VM-Investigator-<prefix>` |
-| VM、NIC、Bastion | 閲覧者（Reader） |
+| グループのリソースグループ | 閲覧者（Reader） |
 
-Bastion 経由の接続には、VM・NIC・Bastion の参照権限が必要です。
+Azure ポータルでは、リソースグループの **アクセス制御 (IAM)** → **追加** → **ロールの割り当ての追加** から割り当てます。Bastion 経由の接続に必要な VM・NIC・Bastion の参照権限も含まれます。
 
 ## VM への SSH
 
@@ -50,6 +43,6 @@ Bastion 経由の接続には、VM・NIC・Bastion の参照権限が必要で�
 ## 公式資料
 
 - [Azure RBAC のスコープ](https://learn.microsoft.com/azure/role-based-access-control/scope-overview)
-- [Azure カスタムロール](https://learn.microsoft.com/azure/role-based-access-control/custom-roles)
+- [Azure 組み込みロール: 閲覧者](https://learn.microsoft.com/azure/role-based-access-control/built-in-roles/general#reader)
 - [Azure Bastion を使用した Linux VM への SSH 接続](https://learn.microsoft.com/azure/bastion/bastion-connect-vm-ssh-linux)
 - [Log Analytics へのアクセス管理](https://learn.microsoft.com/azure/azure-monitor/logs/manage-access)

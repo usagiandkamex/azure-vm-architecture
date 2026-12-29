@@ -10,8 +10,8 @@ Azure 上のシステム構成を説明する、公開用の参照資料と Bice
 |---|---|
 | [構成図](docs/architecture.md) | リソースの配置、ネットワーク、管理経路、監視の流れ |
 | [リソース仕様](docs/resources.md) | VM、ネットワーク、監視設定、入力と出力 |
-| [アクセス構成](docs/access.md) | 認証、カスタムロール、参照権限、作成後の手動設定 |
-| [main.bicep](infra/main.bicep) | 1 グループ分のリソースグループとカスタムロール定義 |
+| [アクセス構成](docs/access.md) | 認証、参照権限、作成後の手動設定 |
+| [main.bicep](infra/main.bicep) | 1 グループ分のリソースグループ |
 | [environment.bicep](infra/environment.bicep) | リソースグループ内のリソースを定義 |
 | [parameters.example.bicepparam](infra/parameters.example.bicepparam) | 架空の名前・アドレスと、外部入力を使う設定例 |
 
@@ -20,7 +20,7 @@ Azure 上のシステム構成を説明する、公開用の参照資料と Bice
 - Linux VM（パスワード認証、管理者と演習用の一般ユーザー）、専用 VNet、NSG、NAT Gateway、Azure Bastion（Basic）。
 - Log Analytics ワークスペース、Azure Monitor Agent、データ収集ルール（Syslog `local0` / `Notice`）。
 - CPU 使用率のメトリックアラート。
-- 参照用カスタムロールの定義 2 件。**割り当ては含みません**。
+- ロールの定義と**割り当ては含みません**。参加者には、作成後にリソースグループの閲覧者（Reader）を割り当てます。
 - VM にパブリック IP を付与せず、VM サブネットの既定のアウトバウンドアクセスを無効にします。
 - グループ間の VNet は接続しません。
 
@@ -41,7 +41,7 @@ Ubuntu 24.04 のイメージは、デプロイ時点の最新版（`latest`）�
 
 演習用ユーザーは、Custom Script Extension がパスワードを設定して作成します。作成後は、ロールの割り当てを行います。手順は[アクセス構成](docs/access.md#作成後の手動設定)を参照してください。
 
-必要な権限は、サブスクリプションの所有者、または共同作成者とユーザー アクセス管理者などの組み合わせです（カスタムロール定義を作成するため）。
+必要な権限は、デプロイにはサブスクリプションの共同作成者以上、ロールの割り当てには所有者またはユーザー アクセス管理者などです。
 
 ## 環境固有の値
 
@@ -59,10 +59,8 @@ Ubuntu 24.04 のイメージは、デプロイ時点の最新版（`latest`）�
 ## 利用上の注意
 
 - Bicep の適用は既存リソースを変更する可能性があります。対象のテナント・サブスクリプション、派生するリソース名、CIDR、SKU、クォータ、Policy を確認し、差分をレビューしてから、別途明示的な承認を得てください。本資料の作成や参照は、Azure の変更・削除を許可するものではありません。
-- カスタムロール名は Microsoft Entra テナント内で一意である必要があります。同じテナントの別サブスクリプションでは別の `namePrefix` を使ってください。
 - OS ディスクの SKU をテンプレート外で変えた場合、再デプロイが失敗します。
 - 自動削除の仕組みはありません。VM を停止しても、ディスク、Bastion、NAT Gateway、パブリック IP などの課金は継続し得ます。
-- リソースグループを削除してもカスタムロール定義は残ります。割り当てと定義は別に削除してください。
 
 ## 公式資料
 
@@ -71,4 +69,4 @@ Ubuntu 24.04 のイメージは、デプロイ時点の最新版（`latest`）�
 - [Azure Bastion](https://learn.microsoft.com/azure/bastion/bastion-overview)
 - [Azure NAT Gateway](https://learn.microsoft.com/azure/nat-gateway/nat-overview)
 - [Azure Monitor Agent による Syslog の収集](https://learn.microsoft.com/azure/azure-monitor/vm/data-collection-syslog)
-- [Azure カスタムロール](https://learn.microsoft.com/azure/role-based-access-control/custom-roles)
+- [Azure 組み込みロール: 閲覧者](https://learn.microsoft.com/azure/role-based-access-control/built-in-roles/general#reader)
